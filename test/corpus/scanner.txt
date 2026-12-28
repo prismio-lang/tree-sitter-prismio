@@ -1,0 +1,205 @@
+==================
+A parenthesis or bracket on a new line starts a statement
+==================
+fn f() {
+    a.store(7)
+    (a + 4).store(7)
+    foo
+    [1, 2].len()
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (call_expression
+          (member_expression
+            (identifier)
+            (identifier))
+          (arguments
+            (integer))))
+      (expression_statement
+        (call_expression
+          (member_expression
+            (parenthesized_expression
+              (binary_expression
+                (identifier)
+                (integer)))
+            (identifier))
+          (arguments
+            (integer))))
+      (expression_statement
+        (identifier))
+      (expression_statement
+        (call_expression
+          (member_expression
+            (array_literal
+              (integer)
+              (integer))
+            (identifier))
+          (arguments))))))
+
+==================
+A star or ampersand on a new line starts a statement
+==================
+fn f() {
+    let y = a * b
+    foo()
+    *p = 1
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (identifier)
+        (binary_expression
+          (identifier)
+          (identifier)))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments)))
+      (assignment
+        (unary_expression
+          (identifier))
+        (integer)))))
+
+==================
+Type arguments against comparison
+==================
+fn f() {
+    let g = make<Int>(3)
+    let p = Ptr<mut U8>.cast(n)
+    let u = a < b
+    let t = a < b and c > (d)
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (identifier)
+        (call_expression
+          (generic_expression
+            (identifier)
+            (type_arguments
+              (type_identifier)))
+          (arguments
+            (integer))))
+      (variable_declaration
+        (identifier)
+        (call_expression
+          (member_expression
+            (generic_expression
+              (identifier)
+              (type_arguments
+                (mutable_type
+                  (type_identifier))))
+            (identifier))
+          (arguments
+            (identifier))))
+      (variable_declaration
+        (identifier)
+        (binary_expression
+          (identifier)
+          (identifier)))
+      (variable_declaration
+        (identifier)
+        (binary_expression
+          (binary_expression
+            (identifier)
+            (identifier))
+          (binary_expression
+            (identifier)
+            (parenthesized_expression
+              (identifier))))))))
+
+==================
+Nested block comments
+==================
+/* outer /* inner */ still outer */
+fn f() {}
+---
+
+(source_file
+  (block_comment)
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block)))
+
+==================
+Comment openers and dollars inside strings
+==================
+fn f() {
+    let a = "/* not a comment */"
+    let b = "// nor this, $5"
+    let c = "x ${a.length} y"
+    let d = """
+        "quoted" /* text */
+        """
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (identifier)
+        (string
+          (string_content)))
+      (variable_declaration
+        (identifier)
+        (string
+          (string_content)))
+      (variable_declaration
+        (identifier)
+        (string
+          (string_content)
+          (interpolation
+            (member_expression
+              (identifier)
+              (identifier)))
+          (string_content)))
+      (variable_declaration
+        (identifier)
+        (string
+          (string_content))))))
+
+==================
+Error propagation on the same line
+==================
+fn f() {
+    let v = read()?
+    let w = v ?? 0
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (identifier)
+        (try_expression
+          (call_expression
+            (identifier)
+            (arguments))))
+      (variable_declaration
+        (identifier)
+        (binary_expression
+          (identifier)
+          (integer))))))

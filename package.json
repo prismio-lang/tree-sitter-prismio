@@ -1,0 +1,27 @@
+{
+  "name": "tree-sitter-prismio",
+  "version": "0.1.0",
+  "description": "Prismio grammar for tree-sitter",
+  "license": "Apache-2.0",
+  "author": "Prismio",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prismio-lang/tree-sitter-prismio.git"
+  },
+  "files": [
+    "grammar.js",
+    "tree-sitter.json",
+    "src",
+    "queries",
+    "*.wasm"
+  ],
+  "scripts": {
+    "generate": "tree-sitter generate",
+    "test": "tree-sitter test",
+    "build:wasm": "tree-sitter build --wasm",
+    "parse-repo": "scripts/parse-repo.sh"
+  },
+  "devDependencies": {
+    "tree-sitter-cli": "^0.27.3"
+  }
+}

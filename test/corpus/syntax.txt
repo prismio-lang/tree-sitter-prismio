@@ -1,0 +1,436 @@
+==================
+A brace after a condition is the body
+==================
+fn f() {
+    if x == Foo { g() }
+    for i in 0..<n { g() }
+    match await conn.read(buffer) {
+        Some(v) => g(),
+        _ =>
+    }
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (if_expression
+        (binary_expression
+          (identifier)
+          (identifier))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments)))))
+      (for_statement
+        (identifier)
+        (range
+          (integer)
+          (identifier))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments)))))
+      (match_expression
+        (prefix_expression
+          (call_expression
+            (member_expression
+              (identifier)
+              (identifier))
+            (arguments
+              (identifier))))
+        (match_arm
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))
+          (call_expression
+            (identifier)
+            (arguments)))
+        (match_arm
+          (identifier))))))
+
+==================
+Struct literal and trailing closure
+==================
+fn f() {
+    let a = Point { x: 1, y: 2 }
+    let b = items.map { it * 2 }
+    let c = Empty {}
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (identifier)
+        (struct_literal
+          (identifier)
+          (field_initializer_list
+            (field_initializer
+              (identifier)
+              (integer))
+            (field_initializer
+              (identifier)
+              (integer)))))
+      (variable_declaration
+        (identifier)
+        (trailing_closure_call
+          (member_expression
+            (identifier)
+            (identifier))
+          (closure_block
+            (expression_statement
+              (binary_expression
+                (identifier)
+                (integer))))))
+      (variable_declaration
+        (identifier)
+        (trailing_closure_call
+          (identifier)
+          (closure_block))))))
+
+==================
+Contextual words as names
+==================
+struct S { borrow: Int, result: Int, step: Int }
+
+fn f(s: S) {
+    let scope = 1
+    scope.push(1)
+    let join = s.borrow
+    spawn.kind = join
+}
+---
+
+(source_file
+  (struct_declaration
+    (identifier)
+    (field_list
+      (field_declaration
+        (identifier)
+        (type_identifier))
+      (field_declaration
+        (identifier)
+        (type_identifier))
+      (field_declaration
+        (identifier)
+        (type_identifier))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (block
+      (variable_declaration
+        (identifier)
+        (integer))
+      (expression_statement
+        (call_expression
+          (member_expression
+            (identifier)
+            (identifier))
+          (arguments
+            (integer))))
+      (variable_declaration
+        (identifier)
+        (member_expression
+          (identifier)
+          (identifier)))
+      (assignment
+        (member_expression
+          (identifier)
+          (identifier))
+        (identifier)))))
+
+==================
+Contract clauses
+==================
+fn f(v: Vec<Int>) -> Int
+    requires v.length > 0
+    ensures forall i in 0..<v.length: v[i] <= result
+{
+    prove v.length > 0
+    return v[0]
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)))))
+    (type_identifier)
+    (contract_clause
+      (binary_expression
+        (member_expression
+          (identifier)
+          (identifier))
+        (integer)))
+    (contract_clause
+      (quantifier_expression
+        (identifier)
+        (range
+          (integer)
+          (member_expression
+            (identifier)
+            (identifier)))
+        (binary_expression
+          (index_expression
+            (identifier)
+            (identifier))
+          (identifier))))
+    (block
+      (prove_statement
+        (binary_expression
+          (member_expression
+            (identifier)
+            (identifier))
+          (integer)))
+      (return_statement
+        (index_expression
+          (identifier)
+          (integer))))))
+
+==================
+Imports
+==================
+import std.io
+import std.task.*
+import std.collections as c
+import {io, string as s} from std
+from std import *
+---
+
+(source_file
+  (import_declaration
+    (module_path
+      (identifier)
+      (identifier)))
+  (import_declaration
+    (module_path
+      (identifier)
+      (identifier)))
+  (import_declaration
+    (module_path
+      (identifier)
+      (identifier))
+    (identifier))
+  (import_declaration
+    (import_group
+      (import_entry
+        (identifier))
+      (import_entry
+        (identifier)
+        (identifier)))
+    (module_path
+      (identifier)))
+  (import_declaration
+    (module_path
+      (identifier))))
+
+==================
+Declarations
+==================
+@deprecated("x")
+public struct Box<T: Show + Eq> where T: Hash {
+    private value: T = default
+}
+
+enum Shape { Circle(radius: Float), Unit }
+
+trait Area {
+    fn area(self) -> Float
+    fn name(self) -> String { return "shape" }
+}
+
+impl Area for Shape {
+    fn area(self) -> Float { return 0.0 }
+}
+
+private extern fn mem_write(bytes: Vec<U8> borrow, count: Int) -> String produce(rt_free)
+---
+
+(source_file
+  (attribute
+    (identifier)
+    (attribute_argument
+      (string
+        (string_content))))
+  (struct_declaration
+    (visibility)
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (identifier)
+        (bounds
+          (type_identifier)
+          (type_identifier))))
+    (where_clause
+      (where_bound
+        (identifier)
+        (bounds
+          (type_identifier))))
+    (field_list
+      (field_declaration
+        (visibility)
+        (identifier)
+        (type_identifier)
+        (default_value))))
+  (enum_declaration
+    (identifier)
+    (variant_list
+      (enum_variant
+        (identifier)
+        (variant_field
+          (identifier)
+          (type_identifier)))
+      (enum_variant
+        (identifier))))
+  (trait_declaration
+    (identifier)
+    (trait_body
+      (function_signature
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)))
+        (type_identifier))
+      (function_signature
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)))
+        (type_identifier)
+        (block
+          (return_statement
+            (string
+              (string_content)))))))
+  (impl_declaration
+    (type_identifier)
+    (type_identifier)
+    (impl_body
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)))
+        (type_identifier)
+        (block
+          (return_statement
+            (float))))))
+  (extern_function
+    (visibility)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)))
+        (ffi_contract))
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (ffi_contract
+      (identifier))))
+
+==================
+Labels and platform blocks
+==================
+linux {
+    fn f() {
+        outer@ for x in xs {
+            continue@outer
+        }
+    }
+}
+---
+
+(source_file
+  (platform_items
+    (platform)
+    (function_declaration
+      (identifier)
+      (parameters)
+      (block
+        (labeled_statement
+          (identifier)
+          (for_statement
+            (identifier)
+            (identifier)
+            (block
+              (continue_statement
+                (identifier)))))))))
+
+==================
+Words before a name only, and contextual words as labels and calls
+==================
+fn f() {
+    let n = join - 1
+    let w = spawn work(x)
+    out@ for x in xs {}
+    check<Int>(x)
+    check { g() }
+    prove n > 0
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (identifier)
+        (binary_expression
+          (identifier)
+          (integer)))
+      (variable_declaration
+        (identifier)
+        (prefix_expression
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))))
+      (labeled_statement
+        (identifier)
+        (for_statement
+          (identifier)
+          (identifier)
+          (block)))
+      (expression_statement
+        (call_expression
+          (generic_expression
+            (identifier)
+            (type_arguments
+              (type_identifier)))
+          (arguments
+            (identifier))))
+      (expression_statement
+        (trailing_closure_call
+          (identifier)
+          (closure_block
+            (expression_statement
+              (call_expression
+                (identifier)
+                (arguments))))))
+      (prove_statement
+        (binary_expression
+          (identifier)
+          (integer))))))

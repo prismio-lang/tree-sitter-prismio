@@ -1,0 +1,30 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "prismio",
+      "camelcase": "Prismio",
+      "scope": "source.prismio",
+      "path": ".",
+      "file-types": [
+        "psm"
+      ],
+      "highlights": "queries/highlights.scm",
+      "tags": "queries/tags.scm",
+      "injection-regex": "^(prismio|psm)$"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "Apache-2.0",
+    "description": "Prismio grammar for tree-sitter",
+    "authors": [
+      {
+        "name": "Prismio"
+      }
+    ],
+    "links": {
+      "repository": "https://github.com/prismio-lang/tree-sitter-prismio"
+    }
+  }
+}
