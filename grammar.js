@@ -31,8 +31,12 @@ const CONTEXTUAL = [
 
 const commaSep1 = (rule) => seq(rule, repeat(seq(',', rule)), optional(','));
 const commaSep = (rule) => optional(commaSep1(rule));
+/** Two to four of them. */
+const tupleOf = (rule) => seq(
+  rule, ',', rule, optional(seq(',', rule, optional(seq(',', rule)))), optional(','),
+);
 /** Members separated by commas or only by a line break. */
-const members = (rule) => repeat(seq(rule, optional(',')));
+const members = ($, rule) => repeat(choice($.attribute, seq(rule, choice(',', $._line_end))));
 
 /** The expression forms, once for general positions and once for `_head`. */
 function expressionRules($, self) {
@@ -83,6 +87,9 @@ module.exports = grammar({
     $.block_comment,
     $._string_text,
     $._triple_text,
+    $._line_end,
+    $.integer,
+    $.float,
     $._error_sentinel,
   ],
 
@@ -198,7 +205,7 @@ module.exports = grammar({
       repeat($.modifier),
       choice('fn', 'prop'),
       $._signature,
-      repeat($.contract_clause),
+      optional($._function_clauses),
       field('body', $.block),
     ),
     _signature: ($) => prec.right(seq(
@@ -210,9 +217,19 @@ module.exports = grammar({
     )),
     return_binder: ($) => seq(field('name', $.identifier), ':'),
 
-    contract_clause: ($) => seq(
-      field('kind', choice('requires', 'ensures', 'decreases', 'invariant')),
-      field('condition', $._head),
+    _requires: ($) => seq(field('kind', 'requires'), field('condition', $._head)),
+    _ensures: ($) => seq(field('kind', 'ensures'), field('condition', $._head)),
+    _decreases: ($) => seq(field('kind', 'decreases'), field('condition', $._head)),
+    _invariant: ($) => seq(field('kind', 'invariant'), field('condition', $._head)),
+    _function_clauses: ($) => choice(
+      seq(repeat1(alias($._requires, $.contract_clause)), repeat(alias($._ensures, $.contract_clause)),
+        repeat(alias($._decreases, $.contract_clause))),
+      seq(repeat1(alias($._ensures, $.contract_clause)), repeat(alias($._decreases, $.contract_clause))),
+      repeat1(alias($._decreases, $.contract_clause)),
+    ),
+    _loop_clauses: ($) => choice(
+      seq(repeat1(alias($._invariant, $.contract_clause)), repeat(alias($._decreases, $.contract_clause))),
+      repeat1(alias($._decreases, $.contract_clause)),
     ),
 
     parameters: ($) => seq(choice('(', alias($._paren_open, '(')), commaSep(choice($.parameter, $.variadic)), ')'),
@@ -262,7 +279,7 @@ module.exports = grammar({
       optional($.where_clause),
       field('body', $.field_list),
     ),
-    field_list: ($) => seq('{', members(choice($.field_declaration, $.struct_declaration, $.attribute)), '}'),
+    field_list: ($) => seq('{', members($, choice($.field_declaration, $.struct_declaration)), '}'),
     field_declaration: ($) => seq(
       optional($.visibility),
       optional(seq('borrow', optional($.mutable_specifier))),
@@ -285,11 +302,11 @@ module.exports = grammar({
       optional(seq(':', field('repr', $._type))),
       field('body', alias($._codeset_list, $.variant_list)),
     ),
-    _codeset_list: ($) => seq('{', members(choice(alias($._codeset_entry, $.enum_variant), $.attribute)), '}'),
+    _codeset_list: ($) => seq('{', members($, alias($._codeset_entry, $.enum_variant)), '}'),
     _codeset_entry: ($) => prec.right(seq(
       field('name', $.identifier), optional(seq('=', field('value', $._expression))),
     )),
-    variant_list: ($) => seq('{', members(choice($.enum_variant, $.attribute)), '}'),
+    variant_list: ($) => seq('{', members($, $.enum_variant), '}'),
     enum_variant: ($) => prec.right(seq(
       field('name', $.identifier),
       optional(choice(
@@ -317,7 +334,7 @@ module.exports = grammar({
     )),
 
     trait_declaration: ($) => seq(
-      optional($.visibility), 'trait',
+      'trait',
       field('name', $.identifier),
       optional(field('type_parameters', $.type_parameters)),
       optional(seq(':', field('supertraits', $.bounds))),
@@ -330,7 +347,7 @@ module.exports = grammar({
     )), '}'),
     function_signature: ($) => prec.right(seq(
       optional($.visibility), repeat($.modifier),
-      choice('fn', 'prop'), $._signature, repeat($.contract_clause),
+      choice('fn', 'prop'), $._signature, optional($._function_clauses),
       optional(field('body', $.block)),
     )),
     associated_constant: ($) => prec.right(seq(
@@ -413,7 +430,9 @@ module.exports = grammar({
       choice('(', alias($._paren_open, '(')), optional('using'), commaSep($._type), ')',
       optional(seq('->', field('return_type', $._type))),
     )),
-    tuple_type: ($) => seq(choice('(', alias($._paren_open, '(')), commaSep($._type), ')'),
+    tuple_type: ($) => seq(
+      choice('(', alias($._paren_open, '(')), optional(choice($._type, tupleOf($._type))), ')',
+    ),
     dyn_type: ($) => seq('dyn', $._type),
     impl_type: ($) => prec.right(seq('impl', $._type, repeat(seq('+', $._type)))),
     mutable_specifier: (_) => 'mut',
@@ -461,12 +480,21 @@ module.exports = grammar({
     _binding: ($) => prec.right(seq(
       choice(seq('let', optional('const'), optional($.mutable_specifier)), 'const'),
       repeat(choice('unique', seq('pin', alias($._paren_open, '('), choice($.identifier, $.integer), ')'))),
-      field('pattern', $._pattern),
-      optional(seq(':', field('type', $._type))),
-      optional(seq('=', field('value', $._expression),
-        optional(seq('else', field('alternative', $.block))))),
+      choice(
+        seq(
+          field('pattern', choice($._name, $.tuple_pattern, $.struct_pattern)),
+          optional(seq(':', field('type', $._type))),
+          optional(seq('=', field('value', $._expression),
+            optional(seq('else', field('alternative', $.block))))),
+        ),
+        seq(
+          field('pattern', $.variant_pattern),
+          optional(seq(':', field('type', $._type))),
+          '=', field('value', $._expression), 'else', field('alternative', $.block),
+        ),
+      ),
     )),
-    nested_function: ($) => seq('fn', $._signature, repeat($.contract_clause), field('body', $.block)),
+    nested_function: ($) => seq('fn', $._signature, optional($._function_clauses), field('body', $.block)),
 
     _pattern: ($) => choice($._name, $.tuple_pattern, $.struct_pattern, $.variant_pattern),
     tuple_pattern: ($) => seq(choice('(', alias($._paren_open, '(')), commaSep1($._pattern), ')'),
@@ -519,7 +547,7 @@ module.exports = grammar({
 
     while_statement: ($) => seq(
       'while', choice(field('condition', $._head), $.let_condition),
-      repeat($.contract_clause), field('body', $.block),
+      optional($._loop_clauses), field('body', $.block),
     ),
     for_statement: ($) => seq(
       'for',
@@ -527,7 +555,7 @@ module.exports = grammar({
         $._for_header,
         seq(choice('(', alias($._paren_open, '(')), $._for_header, ')'),
       ),
-      repeat($.contract_clause),
+      optional($._loop_clauses),
       field('body', $.block),
     ),
     _for_header: ($) => seq(
@@ -538,7 +566,7 @@ module.exports = grammar({
       ),
     ),
     _head_range: ($) => seq($._head, choice('..', '..<'), $._head),
-    loop_statement: ($) => seq('loop', repeat($.contract_clause), field('body', $.block)),
+    loop_statement: ($) => seq('loop', optional($._loop_clauses), field('body', $.block)),
     repeat_statement: ($) => prec.dynamic(1, seq(
       'repeat', alias($._paren_open, '('), field('count', $._expression), ')', field('body', $.block),
     )),
@@ -663,7 +691,7 @@ module.exports = grammar({
     ),
 
     parenthesized_expression: ($) => seq('(', $._expression, ')'),
-    tuple_expression: ($) => seq('(', $._expression, ',', commaSep($._expression), ')'),
+    tuple_expression: ($) => seq('(', tupleOf($._expression), ')'),
     array_literal: ($) => seq('[', commaSep($._expression), optional(seq(';', $._expression)), ']'),
     map_literal: ($) => prec(-1, seq('{', commaSep($.map_entry), '}')),
     map_entry: ($) => seq(field('key', $._expression), ':', field('value', $._expression)),
@@ -718,16 +746,6 @@ module.exports = grammar({
     _operand_index: ($) => expressionRules($, $._operand).index,
     _operand_try: ($) => expressionRules($, $._operand).try,
 
-    integer: (_) => token(choice(
-      /[0-9](([0-9_])*[0-9])?/,
-      /0[xX][0-9a-fA-F](([0-9a-fA-F_])*[0-9a-fA-F])?/,
-      /0[oO][0-7](([0-7_])*[0-7])?/,
-      /0[bB][01](([01_])*[01])?/,
-    )),
-    float: (_) => token(choice(
-      /[0-9](([0-9_])*[0-9])?\.[0-9](([0-9_])*[0-9])?([eE][+-]?[0-9](([0-9_])*[0-9])?)?/,
-      /[0-9](([0-9_])*[0-9])?[eE][+-]?[0-9](([0-9_])*[0-9])?/,
-    )),
     tuple_index: (_) => /[0-9]/,
     boolean: (_) => choice('true', 'false'),
     none: (_) => 'none',

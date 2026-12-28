@@ -434,3 +434,97 @@ fn f() {
         (binary_expression
           (identifier)
           (integer))))))
+
+==================
+Members on their own lines, numbers, and a variant let
+==================
+struct P {
+    x: Int // the first
+    y: Int, z: Int
+}
+
+fn f(n: Int) -> Int
+    requires n > 0
+    decreases n
+{
+    let a = 0xFF_FF
+    let b = 1__000
+    let c = 6.022e2_3
+    let Some(v) = find(n) else { return 0 }
+    return t.0.1
+}
+---
+
+(source_file
+  (struct_declaration
+    (identifier)
+    (field_list
+      (field_declaration
+        (identifier)
+        (type_identifier))
+      (line_comment)
+      (field_declaration
+        (identifier)
+        (type_identifier))
+      (field_declaration
+        (identifier)
+        (type_identifier))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (type_identifier)
+    (contract_clause
+      (binary_expression
+        (identifier)
+        (integer)))
+    (contract_clause
+      (identifier))
+    (block
+      (variable_declaration
+        (identifier)
+        (integer))
+      (variable_declaration
+        (identifier)
+        (integer))
+      (variable_declaration
+        (identifier)
+        (float))
+      (variable_declaration
+        (variant_pattern
+          (pattern_path
+            (identifier))
+          (identifier))
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)))
+        (block
+          (return_statement
+            (integer))))
+      (return_statement
+        (member_expression
+          (member_expression
+            (identifier)
+            (tuple_index))
+          (tuple_index))))))
+
+==================
+A number may not end in a digit separator
+:error
+==================
+fn f() { let a = 1_ }
+---
+
+
+
+==================
+Fields need a comma or a new line between them
+:error
+==================
+struct P { x: Int y: Int }
+---
+
+

@@ -30,6 +30,8 @@ compiler does. It is not a validator.
   compiler. The one case not followed: a `/* */` comment at the start of a line,
   with the `(` after it on that line.
 - `prove (a) > 1` reads as a call of `prove`.
+- Rules the compiler enforces beyond syntax are not here: conflicting modifiers,
+  duplicate type parameters, `match` exhaustiveness, Unicode safety and the like.
 - A variant pattern such as `Some(v)` in a `match` arm is a `call_expression`;
   `Shape.Rect { w, h }` is a `struct_pattern`.
 - Recovery after a syntax error is coarser than the compiler's: an unclosed

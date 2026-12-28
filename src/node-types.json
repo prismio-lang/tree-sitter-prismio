@@ -8291,13 +8291,9 @@
       }
     },
     "children": {
-      "multiple": true,
+      "multiple": false,
       "required": false,
       "types": [
-        {
-          "type": "visibility",
-          "named": true
-        },
         {
           "type": "where_clause",
           "named": true

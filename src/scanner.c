@@ -14,6 +14,9 @@ enum TokenType {
   BLOCK_COMMENT,
   STRING_TEXT,
   TRIPLE_TEXT,
+  LINE_END,
+  INTEGER,
+  FLOAT,
   ERROR_SENTINEL,
 };
 
@@ -132,6 +135,63 @@ static bool string_text(TSLexer *lexer, bool triple) {
   return any;
 }
 
+static bool is_digit_of(int32_t c, int radix) {
+  if (radix == 16) return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+  return c >= '0' && c < '0' + radix;
+}
+
+// Digits with `_` between two of them. False when a `_` ends the run.
+static bool digits(TSLexer *lexer, int radix) {
+  bool underscore = false;
+  while (is_digit_of(lexer->lookahead, radix) || lexer->lookahead == '_') {
+    underscore = lexer->lookahead == '_';
+    lexer->advance(lexer, false);
+  }
+  return !underscore;
+}
+
+static bool number(TSLexer *lexer, const bool *valid_symbols) {
+  bool decimal = true;
+  bool is_float = false;
+  int32_t first = lexer->lookahead;
+  lexer->advance(lexer, false);
+  if (first == '0') {
+    int32_t mark = lexer->lookahead;
+    int radix = mark == 'x' || mark == 'X' ? 16 : mark == 'o' || mark == 'O' ? 8 : mark == 'b' || mark == 'B' ? 2 : 10;
+    if (radix != 10) {
+      decimal = false;
+      lexer->advance(lexer, false);
+      if (!is_digit_of(lexer->lookahead, radix) || !digits(lexer, radix)) return false;
+    }
+  }
+  if (decimal) {
+    if (!digits(lexer, 10)) return false;
+    lexer->mark_end(lexer);
+    if (lexer->lookahead == '.') {
+      lexer->advance(lexer, false);
+      // `0..n` and `1.method` end the number before the dot.
+      if (!is_digit_of(lexer->lookahead, 10)) goto done;
+      if (!digits(lexer, 10)) return false;
+      is_float = true;
+      lexer->mark_end(lexer);
+    }
+    if (lexer->lookahead == 'e' || lexer->lookahead == 'E') {
+      lexer->advance(lexer, false);
+      if (lexer->lookahead == '+' || lexer->lookahead == '-') lexer->advance(lexer, false);
+      if (is_digit_of(lexer->lookahead, 10)) {
+        if (!digits(lexer, 10)) return false;
+        is_float = true;
+        lexer->mark_end(lexer);
+      }
+    }
+    goto done;
+  }
+  lexer->mark_end(lexer);
+done:
+  lexer->result_symbol = is_float ? FLOAT : INTEGER;
+  return valid_symbols[is_float ? FLOAT : INTEGER];
+}
+
 bool tree_sitter_prismio_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
   (void)payload;
   bool recovering = valid_symbols[ERROR_SENTINEL];
@@ -146,6 +206,15 @@ bool tree_sitter_prismio_external_scanner_scan(void *payload, TSLexer *lexer, co
   }
 
   int32_t c = lexer->lookahead;
+
+  // Before a comment is read, which would lose the line break in front of it.
+  if (!recovering && valid_symbols[LINE_END] && (newline || c == '}') && c != ',') {
+    lexer->mark_end(lexer);
+    lexer->result_symbol = LINE_END;
+    return true;
+  }
+
+  if (c >= '0' && c <= '9' && (valid_symbols[INTEGER] || valid_symbols[FLOAT])) return number(lexer, valid_symbols);
 
   if (c == '/' && valid_symbols[BLOCK_COMMENT]) {
     lexer->advance(lexer, false);
