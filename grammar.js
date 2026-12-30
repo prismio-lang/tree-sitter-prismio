@@ -138,7 +138,9 @@ module.exports = grammar({
       seq('freestanding', optional(seq(alias($._paren_open, '('), commaSep($.identifier), ')'))),
     )))),
 
-    _item: ($) => choice(
+    // A tag goes above a declaration, so one with nothing after it is an error.
+    _item: ($) => seq(repeat($.attribute), $._declaration),
+    _declaration: ($) => choice(
       $.import_declaration,
       $.function_declaration,
       $.extern_function,
@@ -154,7 +156,6 @@ module.exports = grammar({
       $.workload_declaration,
       $.module_asm,
       $.platform_items,
-      $.attribute,
     ),
 
     attribute: ($) => prec.right(seq(
@@ -231,7 +232,24 @@ module.exports = grammar({
       repeat1(alias($._decreases, $.contract_clause)),
     ),
 
-    parameters: ($) => seq(choice('(', alias($._paren_open, '(')), commaSep(choice($.parameter, $.variadic)), ')'),
+    // Packs come after the other parameters.
+    parameters: ($) => seq(
+      choice('(', alias($._paren_open, '(')),
+      optional(choice(
+        seq($.parameter, repeat(seq(',', $.parameter)), repeat(seq(',', $._last_parameter)), optional(',')),
+        seq($._last_parameter, repeat(seq(',', $._last_parameter)), optional(',')),
+      )),
+      ')',
+    ),
+    _last_parameter: ($) => choice($.variadic, alias($._pack, $.parameter)),
+    _pack: ($) => seq(
+      repeat($.attribute),
+      optional(field('convention', choice('sink', 'inout'))),
+      optional('unique'),
+      '...',
+      field('name', $._name),
+      optional(seq(':', field('type', $._type), optional($.ffi_contract))),
+    ),
     variadic: (_) => '...',
     _extern_parameters: ($) => seq(
       choice('(', alias($._paren_open, '(')), commaSep(choice(alias($._extern_parameter, $.parameter), $.variadic)), ')',
@@ -243,7 +261,6 @@ module.exports = grammar({
       repeat($.attribute),
       optional(field('convention', choice('sink', 'inout'))),
       optional('unique'),
-      optional('...'),
       field('name', $._name),
       optional(seq(':', field('type', $._type), optional($.ffi_contract))),
       optional(seq('=', field('default', $._expression))),
@@ -486,9 +503,10 @@ module.exports = grammar({
       choice(
         seq(
           field('pattern', choice($._name, $.tuple_pattern, $.struct_pattern)),
-          optional(seq(':', field('type', $._type))),
-          optional(seq('=', field('value', $._expression),
-            optional(seq('else', field('alternative', $.block))))),
+          optional(choice(
+            seq(':', field('type', $._type), optional(seq('=', field('value', $._expression)))),
+            seq('=', field('value', $._expression), optional(seq('else', field('alternative', $.block)))),
+          )),
         ),
         seq(
           field('pattern', $.variant_pattern),
@@ -766,7 +784,7 @@ module.exports = grammar({
       seq('"""', repeat(choice(alias($._triple_text, $.string_content), $.interpolation)),
         token.immediate('"""')),
     ),
-    escape_sequence: (_) => token.immediate(prec(1, choice(/\\x[0-9a-fA-F]{2}/, /\\u\{[0-9a-fA-F]+\}/, /\\[^\n]/))),
+    escape_sequence: (_) => token.immediate(prec(1, choice(/\\x[0-9a-fA-F]{2}/, /\\u\{[0-9a-fA-F]{1,6}\}/, /\\[^\nxu]/))),
     interpolation: ($) => seq(token.immediate(prec(2, '${')), $._expression, '}'),
   },
 });

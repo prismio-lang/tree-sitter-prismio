@@ -542,3 +542,32 @@ One type in parentheses is not a tuple
 ==================
 fn f() { let t: (Int) = 1 }
 ---
+
+==================
+A parameter may not follow a pack
+:error
+==================
+fn f(...rest: Int, tail: Int) {}
+---
+
+==================
+A tag needs a declaration after it
+:error
+==================
+fn f() {}
+@deprecated
+---
+
+==================
+An escape takes two hex digits
+:error
+==================
+fn f() { let a = "\x1" }
+---
+
+==================
+A let with else takes no annotation
+:error
+==================
+fn f() { let h: Int = find(1) else { return } }
+---
