@@ -528,3 +528,17 @@ struct P { x: Int y: Int }
 ---
 
 
+
+==================
+A closure bound states its result
+:error
+==================
+fn apply<F: Fn(Int)>(f: F) {}
+---
+
+==================
+One type in parentheses is not a tuple
+:error
+==================
+fn f() { let t: (Int) = 1 }
+---

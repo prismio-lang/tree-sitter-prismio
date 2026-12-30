@@ -111,7 +111,6 @@ module.exports = grammar({
   conflicts: ($) => [
     [$.match_expression, $.tagged_expression],
     [$._name, $.pattern_path],
-    [$.type_identifier, $._const_operand],
     [$._statement, $.tagged_expression],
     [$._name, $.quantifier_expression],
     [$._name, $.prove_statement],
@@ -268,7 +267,11 @@ module.exports = grammar({
 
     type_parameters: ($) => seq(choice('<', alias($._type_args_open, '<')), commaSep1($.type_parameter), '>'),
     type_parameter: ($) => seq(repeat($.attribute), field('name', $.identifier), optional(seq(':', $.bounds))),
-    bounds: ($) => prec.left(seq($._type, repeat(seq('+', $._type)))),
+    bounds: ($) => prec.left(seq($._bound, repeat(seq('+', $._bound)))),
+    _bound: ($) => choice($._type, alias($._closure_bound, $.function_type)),
+    _closure_bound: ($) => prec.right(seq(
+      'Fn', choice('(', alias($._paren_open, '(')), commaSep($._type), ')', '->', field('return_type', $._type),
+    )),
     where_clause: ($) => prec.right(seq('where', commaSep1($.where_bound))),
     where_bound: ($) => seq(field('name', $.identifier), ':', $.bounds),
 
@@ -426,12 +429,12 @@ module.exports = grammar({
     optional_type: ($) => prec.left(3, seq($._type, choice('?', alias($._question, '?')))),
     array_type: ($) => seq(choice('[', alias($._bracket_open, '[')), $._type, optional(seq(';', $._expression)), ']'),
     function_type: ($) => prec.right(seq(
-      choice('fn', 'Fn'),
+      'fn',
       choice('(', alias($._paren_open, '(')), optional('using'), commaSep($._type), ')',
       optional(seq('->', field('return_type', $._type))),
     )),
     tuple_type: ($) => seq(
-      choice('(', alias($._paren_open, '(')), optional(choice($._type, tupleOf($._type))), ')',
+      choice('(', alias($._paren_open, '(')), optional(choice($.function_type, $.optional_type, tupleOf($._type))), ')',
     ),
     dyn_type: ($) => seq('dyn', $._type),
     impl_type: ($) => prec.right(seq('impl', $._type, repeat(seq('+', $._type)))),
