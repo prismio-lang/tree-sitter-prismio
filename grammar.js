@@ -46,7 +46,7 @@ function expressionRules($, self) {
     binary: choice(
       binary('or', PREC.or),
       binary('and', PREC.and),
-      binary(choice('==', '!=', 'is', alias(seq('is', 'not'), 'is not')), PREC.equality),
+      binary(choice('==', '!=', alias($._is, 'is'), alias(seq($._is, 'not'), 'is not')), PREC.equality),
       binary(choice('<', '>', '<=', '>='), PREC.compare),
       binary('??', PREC.coalesce, prec.right),
       binary('|', PREC.bitor),
@@ -90,6 +90,8 @@ module.exports = grammar({
     $._line_end,
     $.integer,
     $.float,
+    $._is,
+    $._let_guard,
     $._error_sentinel,
   ],
 
@@ -99,7 +101,7 @@ module.exports = grammar({
 
   reserved: {
     global: (_) => [
-      'import', 'match', 'if', 'else', 'and', 'or', 'is', 'not', 'true', 'false',
+      'import', 'match', 'if', 'else', 'and', 'or', 'not', 'true', 'false',
       'break', 'continue', 'return', 'throw', 'while', 'loop', 'for', 'in', 'let',
       'struct', 'impl', 'enum', 'trait', 'where', 'fn', 'extern', 'mut', 'as',
       'inout', 'sink', 'region', 'none', 'default',
@@ -125,9 +127,10 @@ module.exports = grammar({
   rules: {
     source_file: ($) => seq(optional($.module_header), repeat($._item)),
 
-    line_comment: (_) => token(seq('//', /[^\n]*/)),
+    line_comment: (_) => token(seq('//', /[^\n\u202A-\u202E\u2066-\u2069]*/)),
 
-    identifier: (_) => /[\p{XID_Start}_][\p{XID_Continue}]*/,
+    // ASCII first: most names are, and the Unicode tables cost a search per character.
+    identifier: (_) => token(new RustRegex('[A-Za-z_][A-Za-z0-9_]*([\\p{XID_Continue}--[\\x00-\\x7f\u200C\u200D]][\\p{XID_Continue}--[\u200C\u200D]]*)?|[\\p{XID_Start}--[\\x00-\\x7f]][\\p{XID_Continue}--[\u200C\u200D]]*')),
 
     // -------------------------------------------------------------------------
     // Items
@@ -236,7 +239,7 @@ module.exports = grammar({
     parameters: ($) => seq(
       choice('(', alias($._paren_open, '(')),
       optional(choice(
-        seq($.parameter, repeat(seq(',', $.parameter)), repeat(seq(',', $._last_parameter)), optional(',')),
+        seq($.parameter, repeat(seq(',', alias($._typed_parameter, $.parameter))), repeat(seq(',', $._last_parameter)), optional(',')),
         seq($._last_parameter, repeat(seq(',', $._last_parameter)), optional(',')),
       )),
       ')',
@@ -263,6 +266,14 @@ module.exports = grammar({
       optional('unique'),
       field('name', $._name),
       optional(seq(':', field('type', $._type), optional($.ffi_contract))),
+      optional(seq('=', field('default', $._expression))),
+    ),
+    _typed_parameter: ($) => seq(
+      repeat($.attribute),
+      optional(field('convention', choice('sink', 'inout'))),
+      optional('unique'),
+      field('name', $._name),
+      ':', field('type', $._type), optional($.ffi_contract),
       optional(seq('=', field('default', $._expression))),
     ),
     ffi_contract: ($) => prec.right(choice(
@@ -552,7 +563,7 @@ module.exports = grammar({
       optional(seq('else', field('alternative', choice($.block, $.if_expression)))),
     )),
     let_condition: ($) => seq(
-      'let', optional($.mutable_specifier), field('pattern', $._pattern), '=', field('value', $._head),
+      'let', optional($.mutable_specifier), $._let_guard, field('pattern', $._pattern), '=', field('value', $._head),
     ),
 
     match_expression: ($) => seq(
@@ -784,7 +795,7 @@ module.exports = grammar({
       seq('"""', repeat(choice(alias($._triple_text, $.string_content), $.interpolation)),
         token.immediate('"""')),
     ),
-    escape_sequence: (_) => token.immediate(prec(1, choice(/\\x[0-9a-fA-F]{2}/, /\\u\{[0-9a-fA-F]{1,6}\}/, /\\[^\nxu]/))),
+    escape_sequence: (_) => token.immediate(prec(1, choice(/\\x[0-9a-fA-F]{2}/, /\\u\{0*([1-9a-fA-F][0-9a-fA-F]{0,2}|[1-9a-cA-CefEF][0-9a-fA-F]{3}|[dD][0-7][0-9a-fA-F]{2}|[1-9a-fA-F][0-9a-fA-F]{4}|10[0-9a-fA-F]{4})\}/, /\\[^\nxu]/))),
     interpolation: ($) => seq(token.immediate(prec(2, '${')), $._expression, '}'),
   },
 });

@@ -17,6 +17,8 @@ enum TokenType {
   LINE_END,
   INTEGER,
   FLOAT,
+  IS,
+  LET_GUARD,
   ERROR_SENTINEL,
 };
 
@@ -33,11 +35,17 @@ void tree_sitter_prismio_external_scanner_deserialize(void *payload, const char 
   (void)length;
 }
 
+// Controls that reorder how a line is displayed; the compiler refuses them raw.
+static bool is_bidi_control(int32_t c) {
+  return (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069);
+}
+
 static bool block_comment(TSLexer *lexer) {
   unsigned depth = 1;
   while (depth > 0) {
     if (lexer->eof(lexer)) return false;
     int32_t c = lexer->lookahead;
+    if (is_bidi_control(c)) return false;
     lexer->advance(lexer, false);
     if (c == '/' && lexer->lookahead == '*') {
       lexer->advance(lexer, false);
@@ -123,7 +131,7 @@ static bool string_text(TSLexer *lexer, bool triple) {
         quotes++;
       }
       if (quotes == 3) return any;
-    } else if (!triple && (c == '\\' || c == '\n')) {
+    } else if (is_bidi_control(c) || (!triple && (c == '\\' || c == '\n'))) {
       break;
     } else {
       lexer->advance(lexer, false);
@@ -192,6 +200,15 @@ done:
   return valid_symbols[is_float ? FLOAT : INTEGER];
 }
 
+// Reads `word` if it is next and ends there.
+static bool keyword(TSLexer *lexer, const char *word) {
+  for (; *word; word++) {
+    if (lexer->lookahead != *word) return false;
+    lexer->advance(lexer, false);
+  }
+  return !is_word(lexer->lookahead);
+}
+
 bool tree_sitter_prismio_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
   (void)payload;
   bool recovering = valid_symbols[ERROR_SENTINEL];
@@ -212,6 +229,25 @@ bool tree_sitter_prismio_external_scanner_scan(void *payload, TSLexer *lexer, co
     lexer->mark_end(lexer);
     lexer->result_symbol = LINE_END;
     return true;
+  }
+
+  // `is` is an operator between two operands: `x is(3)` and `x is not(4)` read as calls.
+  if (!recovering && c == 'i' && valid_symbols[IS]) {
+    if (!keyword(lexer, "is") || lexer->lookahead == '(') return false;
+    lexer->mark_end(lexer);
+    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') lexer->advance(lexer, false);
+    if (lexer->lookahead == 'n' && keyword(lexer, "not") && lexer->lookahead == '(') return false;
+    lexer->result_symbol = IS;
+    return true;
+  }
+
+  // Nothing, ahead of an `if let` pattern that is not `_`. `mut` is read first.
+  if (!recovering && valid_symbols[LET_GUARD]) {
+    lexer->mark_end(lexer);
+    lexer->result_symbol = LET_GUARD;
+    if (c == '_') return !keyword(lexer, "_");
+    if (c == 'm') return !keyword(lexer, "mut");
+    return c != '/';
   }
 
   if (c >= '0' && c <= '9' && (valid_symbols[INTEGER] || valid_symbols[FLOAT])) return number(lexer, valid_symbols);

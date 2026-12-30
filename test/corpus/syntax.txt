@@ -571,3 +571,45 @@ A let with else takes no annotation
 ==================
 fn f() { let h: Int = find(1) else { return } }
 ---
+
+==================
+`is` is not a call
+:error
+==================
+fn f() { if x is(3) { return } }
+---
+
+==================
+`if let` takes no wildcard
+:error
+==================
+fn f() { if let _ = find() { return } }
+---
+
+==================
+Only the first parameter goes without a type
+:error
+==================
+fn f(a: Int, self) {}
+---
+
+==================
+A reordering control in a comment
+:error
+==================
+fn f() {} // ⁦
+---
+
+==================
+An invisible joiner in a name
+:error
+==================
+fn f() { let a‍b = 1 }
+---
+
+==================
+A surrogate is not an escape
+:error
+==================
+fn f() { let a = "\u{D800}" }
+---
